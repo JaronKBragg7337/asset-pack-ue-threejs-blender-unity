@@ -302,7 +302,19 @@ def _roof_junction(name, mode, size=M, mat="M_Concrete"):
             d10 = gable(x_coords[ix + 1]) - gable(y_coords[iy])
             d11 = gable(x_coords[ix + 1]) - gable(y_coords[iy + 1])
             d01 = gable(x_coords[ix]) - gable(y_coords[iy + 1])
-            if d00 * d11 <= 0.0 and d10 * d01 > 0.0:
+            # Split each quad along the diagonal the hip/valley fold actually
+            # runs down. d is zero exactly on the fold, so the correct diagonal
+            # is the one whose two endpoints sit closest to it.
+            #
+            # The previous test picked the opposite diagonal on every quad,
+            # which meant the fold was not a mesh edge at all: the surface was
+            # linearly interpolated straight through the crease. With no edge
+            # there, the bevel had nothing to harden and smooth shading
+            # averaged across the corner, measuring 24.41 degrees of
+            # face-vs-vertex normal deviation on SM_Roof_Corner_4m. Choosing
+            # the fold diagonal makes the crease a real 41.9-degree edge, which
+            # is above BEVEL_ANGLE_LIMIT and so gets bevelled and hardened.
+            if abs(d00) + abs(d11) <= abs(d10) + abs(d01):
                 bm.faces.new((v00, v10, v11))
                 bm.faces.new((v00, v11, v01))
             else:

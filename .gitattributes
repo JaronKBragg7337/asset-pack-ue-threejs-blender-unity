@@ -1,11 +1,22 @@
-# Treat asset binaries as binary so git never tries to diff or merge them.
+# Default every text file to LF in the index and the working tree.
+#
+# The previous rules only listed .py/.md/.csv/.txt, so extensionless and
+# unlisted files (LICENSE, .gitignore, .nojekyll, .gitattributes itself,
+# docs/*.html, examples/*.json) drifted to CRLF under OneDrive and showed as
+# modified with hundreds of phantom line changes.
+* text=auto eol=lf
+
+# Asset binaries: never diff, never merge, never touch line endings.
 *.blend  binary
 *.fbx    binary
 *.glb    binary
+*.gltf   binary
 *.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.webp   binary
+*.zip    binary
 
-# Normalise line endings for text.
-*.py     text eol=lf
-*.md     text eol=lf
-*.csv    text eol=lf
-*.txt    text eol=lf
+# Generated data -- keep it out of diffs and out of language statistics.
+docs/asset_manifest.csv  -diff linguist-generated=true
+docs/ue_validation.txt   -diff linguist-generated=true

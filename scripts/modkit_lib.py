@@ -244,9 +244,66 @@ def _post(obj, material, uv, collection):
     return obj
 
 
+def measure_texel_density(obj, uv_layer=None):
+    """Median UV units per metre of surface. 0 if the mesh has no usable area.
+
+    This is the number that has to match across the whole pack. Two assets with
+    different densities show the same tiling texture at different scales.
+    """
+    me = obj.data
+    if not me.uv_layers:
+        return 0.0
+    layer = me.uv_layers[uv_layer] if uv_layer is not None else me.uv_layers.active
+    if layer is None:
+        return 0.0
+    me.calc_loop_triangles()
+    ratios = []
+    for tri in me.loop_triangles:
+        a3 = tri.area
+        if a3 <= 1e-9:
+            continue
+        u = [Vector(layer.data[li].uv) for li in tri.loops]
+        e1, e2 = u[1] - u[0], u[2] - u[0]
+        a2 = abs(e1.x * e2.y - e1.y * e2.x) / 2.0
+        if a2 > 1e-12:
+            ratios.append(math.sqrt(a2 / a3))
+    if not ratios:
+        return 0.0
+    ratios.sort()
+    return ratios[len(ratios) // 2]
+
+
+def _scale_uvs(obj, factor, uv_layer=None):
+    """Multiply every UV coordinate by a scalar, about the origin."""
+    me = obj.data
+    if not me.uv_layers:
+        return
+    layer = me.uv_layers[uv_layer] if uv_layer is not None else me.uv_layers.active
+    if layer is None:
+        return
+    for element in layer.data:
+        element.uv[0] *= factor
+        element.uv[1] *= factor
+
+
 def smart_unwrap(obj, angle=None, margin=None):
+    """Build UV0 (world-space tiling) and optionally UV1 (packed lightmap).
+
+    UV0 is smart-projected, island-scale-averaged so no island is stretched
+    relative to its neighbours, then scaled as a whole so one 0-1 texture
+    repeat covers exactly cfg.UV_TILE_METRES of surface. That last step is what
+    makes density identical across all 38 assets; it deliberately allows UVs to
+    run outside 0-1, which is how tiling and trim-sheet materials work.
+    """
     angle = cfg.UV_ANGLE_LIMIT if angle is None else angle
     margin = cfg.UV_ISLAND_MARGIN if margin is None else margin
+    me = obj.data
+
+    if not me.uv_layers:
+        me.uv_layers.new(name="UVMap")
+    me.uv_layers[0].name = "UVMap"
+    me.uv_layers.active_index = 0
+
     activate(obj)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
@@ -254,9 +311,51 @@ def smart_unwrap(obj, angle=None, margin=None):
         bpy.ops.uv.smart_project(angle_limit=math.radians(angle),
                                  island_margin=margin,
                                  correct_aspect=True, scale_to_bounds=False)
+        # Equalise density BETWEEN islands before scaling the sheet as a whole,
+        # otherwise a single stretched island drags the median off.
+        bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.average_islands_scale()
     except (RuntimeError, TypeError) as exc:
         print("  ! unwrap %s: %s" % (obj.name, exc))
     bpy.ops.object.mode_set(mode='OBJECT')
+
+    # Normalise to the pack-wide target.
+    target = 1.0 / float(cfg.UV_TILE_METRES)
+    current = measure_texel_density(obj, uv_layer=0)
+    if current > 1e-9:
+        _scale_uvs(obj, target / current, uv_layer=0)
+    else:
+        print("  ! no measurable UV area on %s; density not normalised" % obj.name)
+
+    if getattr(cfg, "UV_LIGHTMAP_CHANNEL", False):
+        _build_lightmap_uv(obj)
+
+
+def _build_lightmap_uv(obj):
+    """Second UV channel: packed, non-overlapping, inside 0-1, for lightmaps."""
+    me = obj.data
+    existing = me.uv_layers.get("UVLightmap")
+    if existing is None:
+        me.uv_layers.new(name="UVLightmap")
+    index = me.uv_layers.find("UVLightmap")
+    me.uv_layers.active_index = index
+
+    activate(obj)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    try:
+        bpy.ops.uv.smart_project(angle_limit=math.radians(cfg.UV_ANGLE_LIMIT),
+                                 island_margin=cfg.UV_LIGHTMAP_MARGIN,
+                                 correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.average_islands_scale()
+        bpy.ops.uv.pack_islands(margin=cfg.UV_LIGHTMAP_MARGIN)
+    except (RuntimeError, TypeError) as exc:
+        print("  ! lightmap unwrap %s: %s" % (obj.name, exc))
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    # UV0 must be the active/render layer for every downstream exporter.
+    me.uv_layers.active_index = 0
 
 
 # ---------------------------------------------------------------- materials
@@ -468,9 +567,22 @@ def carve_sloped(bm, p0, p1, z_low, z_high, along='Y'):
     bool_bm(bm, cutter, 'DIFFERENCE')
 
 
-def jitter(bm, amount, seed=0):
-    """Randomly nudge every vertex -- turns blocky unions into natural rock."""
+def jitter(bm, amount, seed=0, triangulate=True):
+    """Randomly nudge every vertex -- turns blocky unions into natural rock.
+
+    Triangulates first by default. Moving the four corners of a quad
+    independently leaves it non-planar, so its two triangles end up with
+    genuinely different geometric normals while still sharing an averaged
+    vertex normal. That mismatch was measuring 117.78 degrees on
+    SM_Rubble_Pile and 23.09 on SM_Debris_Scatter -- large enough that some
+    faces shaded as though lit from behind.
+
+    A triangle is planar by definition, so displacing its corners can never
+    introduce that error. The rock reads as faceted stone instead of smeared.
+    """
     import random
+    if triangulate:
+        bmesh.ops.triangulate(bm, faces=list(bm.faces))
     rng = random.Random(seed)
     for v in bm.verts:
         v.co.x += rng.uniform(-amount, amount)

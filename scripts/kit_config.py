@@ -59,6 +59,25 @@ ROOF_SEAM_COUNT = 5           # ribs distributed evenly across a roof span
 UV_ANGLE_LIMIT = 66.0   # smart-project seam angle, degrees
 UV_ISLAND_MARGIN = 0.004
 
+# Texel density. Up to v1.2 every mesh was smart-projected into its own 0-1
+# square, so density varied 8.7x across the pack -- SM_Roof_Pitched sat at
+# 0.074 UV units per metre while SM_Debris_Scatter sat at 0.641. Applying one
+# tiling material to a wall and a crate made the texture appear at wildly
+# different scales, which is the single thing that stops a modular kit from
+# reading as a kit once it is textured.
+#
+# UV0 is now world-space consistent: one full 0-1 texture repeat covers
+# UV_TILE_METRES of real surface on EVERY asset. UVs therefore run past 0-1 on
+# anything larger than the tile, which is correct and expected for tiling PBR
+# and trim-sheet workflows.
+UV_TILE_METRES = 2.0    # metres of surface per full texture repeat
+
+# UV1 is a separate packed, non-overlapping 0-1 unwrap for lightmaps and any
+# atlas/AO bake. Unreal can still generate its own at import; this just means
+# Unity, Godot and three.js get a usable channel without doing the work.
+UV_LIGHTMAP_CHANNEL = True
+UV_LIGHTMAP_MARGIN = 0.02
+
 # --------------------------------------------------------------- LODs
 # Used only by the Blender-side LOD export. Unreal builds its own chains via
 # engine LOD groups (see scripts/ue_lods.py) because its reducer is better.

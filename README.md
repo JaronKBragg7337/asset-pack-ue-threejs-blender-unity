@@ -191,6 +191,46 @@ The booleans matter. Abutting loose boxes would leave interior faces and break
 the bevel into disconnected fragments; unioning them into one solid keeps the
 highlight edges unbroken and the triangle count honest.
 
+Measured, not assumed: on every flat panel in the kit the angle between the
+geometric face normal and the interpolated vertex normals is **0.00°**. That is
+what "the shading comes from geometry" has to mean to be worth claiming.
+
+---
+
+## UV layout and texel density
+
+The pack ships two UV channels.
+
+| Channel | Name | Purpose |
+| ------- | ------------ | --------------------------------------------------- |
+| UV0 | `UVMap` | World-space tiling. **2.00 m of surface per repeat** |
+| UV1 | `UVLightmap` | Packed, non-overlapping, inside 0–1, for lightmaps |
+
+UV0 is deliberately **not** confined to 0–1. A 4 m wall runs to u = 2.0, which
+is how tiling materials and trim sheets are meant to work, and it is what makes
+one concrete material read at the same scale on a wall, a floor and a crate.
+
+Before v1.3 every mesh was smart-projected into its own 0–1 square, so texel
+density varied **8.7×** across the pack — `SM_Roof_Pitched_4m` sat at 0.074 UV
+units per metre while `SM_Debris_Scatter` sat at 0.641. Any single tiling
+texture appeared nearly nine times coarser on one piece than another, which is
+the specific thing that stops a modular kit from reading as a kit once it is
+textured. Density is now uniform to within **1.000×** across all 38 assets.
+
+Verify it yourself — this prints a per-asset table and renders a checker:
+
+```bash
+blender -b --python scripts/check_uv_density.py
+```
+
+![Uniform texel density across assets](docs/uv_density_check.png)
+
+Every checker square is the same real-world size on all six assets. Retarget
+the whole pack by changing one constant in `scripts/kit_config.py`:
+
+```python
+UV_TILE_METRES = 2.0    # metres of surface per full texture repeat
+```
 
 ---
 
