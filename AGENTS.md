@@ -145,21 +145,63 @@ blender -b --factory-startup --python scripts/build_kit.py
 diff /tmp/before.csv docs/asset_manifest.csv
 ```
 
+## If you are CONSUMING this pack, not contributing to it
+
+Everything above is for agents **adding assets**. If your job is to build a
+world *out of* these assets, read this section first.
+
+Right now the pack does not yet ship a machine-readable placement contract —
+`docs/asset_manifest.csv` carries only name, triangle and vertex counts. Until
+`docs/asset_catalog.json` lands (see [`ROADMAP.md`](ROADMAP.md) Tier 0), you
+must take placement rules from documentation rather than data:
+
+* **Units.** 1 Blender unit = 1 metre = 100 Unreal units = 1 Unity unit.
+* **Grid.** Modular pieces are authored on a **4 m** bay with a **3 m** wall
+  height. A piece placed off that grid will not seam correctly.
+* **Pivots** — this is the rule most often got wrong, and getting it wrong is
+  what makes objects float or sink:
+  * Kit pieces: origin at the **grid corner** (min X, min Y, min Z). Place at
+    the corner of the bay, not its centre.
+  * Floor and ceiling slabs: origin at the corner of the **top** surface;
+    geometry spans `z = -thickness .. 0`. Place these at the walking height,
+    not at the floor's underside.
+  * Props: origin at **base centre** (centre X/Y, min Z). Place at the point
+    the prop stands on.
+* **Roofs** sit at wall height and carry a `ROOF_OVERHANG` of 0.22 m past the
+  wall below. Roof junction pieces must match `SM_Roof_Pitched_4m`'s pitch.
+* **Collision is not authored.** There are no `UCX_` meshes yet, so engines
+  will auto-generate convex hulls. Convex hulls close doorways, arches and
+  stairs. Do not assume a placed doorway is walkable.
+* **Verify, don't assume.** Check placements against the worked example in
+  `examples/industrial_outpost/layout.json` — 70 instances of all 38 assets
+  with their exact transforms. It is the ground truth for how these pieces fit
+  together.
+
 ## Roadmap — good next contributions
+
+Full plan and reasoning: [`ROADMAP.md`](ROADMAP.md).
 
 Done in v1.1: roofs, damaged/reinforced walls, interior pieces, prop states,
 and the three.js viewer on GitHub Pages. Done in v1.2: roof corner and valley
 junctions for L- and T-shaped buildings. Done after v1.2: a generated,
-cross-engine Industrial Outpost example using all 38 assets.
+cross-engine Industrial Outpost example using all 38 assets, uniform
+world-space texel density, and a packed lightmap UV channel.
 
-Ordered roughly by value:
+Ordered by how much consumer guesswork each removes:
 
-1. **More wall variants** — boarded-up, pipework-clad, half-height with
-   railing, windowed double-height.
-2. **Vertex colours or a proper master material** in the .blend for better
-   default shading (currently flat placeholder PBR).
-3. **Stair variants** — spiral, half-landing, open-tread industrial.
-4. **A `--preset` CLI flag** for `build_kit.py` so the chunky/fine/compact
+1. **`docs/asset_catalog.json` + `scripts/validate_placement.py`** — the
+   placement contract. Bounds, pivot, facing, grid and geometry-derived sockets
+   per asset, plus a validator that catches floating, interpenetrating and
+   off-grid placements. This is the highest-value contribution available; see
+   ROADMAP Tier 0.
+2. **Authored `UCX_` collision** — doorways and stairs are currently unwalkable
+   under auto-convex.
+3. **Roads and sidewalks** — straight, corner, T, 4-way, kerbs, crossings.
+4. **Stair variants** — spiral, half-landing, open-tread industrial.
+5. **More wall variants** — boarded-up, pipework-clad, half-height with
+   railing, windowed double-height, and a glazed window (`M_Glass` is defined
+   in `modkit_lib.py` and currently used by nothing).
+6. **A `--preset` CLI flag** for `build_kit.py` so the chunky/fine/compact
    presets can be built without editing `kit_config.py`.
 
 If you add a roof corner, match `SM_Roof_Pitched_4m`: same `ROOF_RISE`, same
