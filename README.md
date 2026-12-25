@@ -8,6 +8,8 @@
 A free, public-domain modular building kit and environment prop set for
 Unreal Engine, Unity, three.js and Blender.
 
+Made by **[Heartbeat Observatory](https://heartbeatobservatory.com)**, Jaron Bragg's studio in Fort Wayne, Indiana, where everything we make is free to use.
+
 ### ▶ [Try it in your browser](https://jaronkbragg7337.github.io/asset-pack-ue-threejs-blender-unity/)
 
 ### ⬇ [Download ModKit v1.2](https://github.com/JaronKBragg7337/asset-pack-ue-threejs-blender-unity/releases/latest)
